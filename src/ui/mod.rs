@@ -1,0 +1,44 @@
+pub mod header;
+pub mod file_list;
+pub mod diff_view;
+pub mod footer;
+pub mod help;
+
+use ratatui::{
+    layout::{Constraint, Direction, Layout},
+    Frame,
+};
+use crate::app::App;
+use header::render_header;
+use file_list::render_file_list;
+use diff_view::{render_diff_view, DiffHighlighter};
+use footer::render_footer;
+use help::render_help_popup;
+
+pub fn render(f: &mut Frame, app: &App, highlighter: &DiffHighlighter) {
+    let main_chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(8), // Header
+            Constraint::Min(5),    // Main content (Files + Diff)
+            Constraint::Length(3), // Footer
+        ])
+        .split(f.area());
+
+    let content_chunks = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([
+            Constraint::Percentage(30), // Left File list (30%)
+            Constraint::Percentage(70), // Right Diff view (70%)
+        ])
+        .split(main_chunks[1]);
+
+    render_header(f, app, main_chunks[0]);
+    render_file_list(f, app, content_chunks[0]);
+    render_diff_view(f, app, content_chunks[1], highlighter);
+    render_footer(f, app, main_chunks[2]);
+
+    if app.show_help {
+        render_help_popup(f, f.area());
+    }
+}

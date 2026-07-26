@@ -1,0 +1,253 @@
+use std::path::{Path, PathBuf};
+use git2::{Repository, StatusOptions, DiffOptions, Tree};
+use anyhow::{Result, anyhow};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(dead_code)]
+pub enum FileStatus {
+    Modified,
+    Added,
+    Deleted,
+    Renamed,
+    Untracked,
+}
+
+impl FileStatus {
+    pub fn badge(&self) -> &'static str {
+        match self {
+            FileStatus::Modified => "M",
+            FileStatus::Added => "A",
+            FileStatus::Deleted => "D",
+            FileStatus::Renamed => "R",
+            FileStatus::Untracked => "?",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct GitFile {
+    pub path: String,
+    pub status: FileStatus,
+    pub additions: usize,
+    pub deletions: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LineType {
+    Header,
+    Context,
+    Addition,
+    Deletion,
+}
+
+#[derive(Debug, Clone)]
+pub struct DiffLine {
+    pub line_type: LineType,
+    pub old_lineno: Option<u32>,
+    pub new_lineno: Option<u32>,
+    pub content: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct DiffHunk {
+    pub header: String,
+    pub lines: Vec<DiffLine>,
+}
+
+pub struct GitRepoService {
+    repo_path: PathBuf,
+}
+
+impl GitRepoService {
+    pub fn open<P: AsRef<Path>>(path: P) -> Result<Self> {
+        let repo = Repository::discover(path.as_ref())
+            .map_err(|e| anyhow!("Failed to locate git repository: {}", e))?;
+        let workdir = repo.workdir()
+            .ok_or_else(|| anyhow!("Bare repositories are not supported"))?
+            .to_path_buf();
+        Ok(Self { repo_path: workdir })
+    }
+
+    pub fn repo_path(&self) -> &Path {
+        &self.repo_path
+    }
+
+    pub fn current_branch(&self) -> Result<String> {
+        let repo = Repository::open(&self.repo_path)?;
+        if let Ok(head) = repo.head() {
+            if let Some(name) = head.shorthand() {
+                return Ok(name.to_string());
+            }
+        }
+        Ok("HEAD (detached)".to_string())
+    }
+
+    fn get_head_tree(repo: &Repository) -> Option<Tree<'_>> {
+        repo.head().ok()?.peel_to_tree().ok()
+    }
+
+    pub fn fetch_changed_files(&self) -> Result<Vec<GitFile>> {
+        let repo = Repository::open(&self.repo_path)?;
+        let mut opts = StatusOptions::new();
+        opts.include_untracked(true)
+            .recurse_untracked_dirs(true)
+            .include_ignored(false);
+
+        let statuses = repo.statuses(Some(&mut opts))?;
+        let mut files = Vec::new();
+
+        for entry in statuses.iter() {
+            let status = entry.status();
+            let path = entry.path().unwrap_or("unknown").to_string();
+
+            let file_status = if status.is_index_new() {
+                FileStatus::Added
+            } else if status.is_wt_new() {
+                FileStatus::Untracked
+            } else if status.is_wt_deleted() || status.is_index_deleted() {
+                FileStatus::Deleted
+            } else if status.is_wt_renamed() || status.is_index_renamed() {
+                FileStatus::Renamed
+            } else {
+                FileStatus::Modified
+            };
+
+            let (additions, deletions) = self.get_file_diff_stats(&repo, &path).unwrap_or((0, 0));
+
+            files.push(GitFile {
+                path,
+                status: file_status,
+                additions,
+                deletions,
+            });
+        }
+
+        files.sort_by(|a, b| a.path.cmp(&b.path));
+        Ok(files)
+    }
+
+    fn get_file_diff_stats(&self, repo: &Repository, path: &str) -> Result<(usize, usize)> {
+        let mut diff_opts = DiffOptions::new();
+        diff_opts.pathspec(path);
+        diff_opts.include_untracked(true);
+        diff_opts.show_untracked_content(true);
+        diff_opts.recurse_untracked_dirs(true);
+
+        let head_tree = Self::get_head_tree(repo);
+        let diff = repo.diff_tree_to_workdir_with_index(head_tree.as_ref(), Some(&mut diff_opts))?;
+        let stats = diff.stats()?;
+        Ok((stats.insertions(), stats.deletions()))
+    }
+
+    pub fn fetch_file_diff(&self, path: &str) -> Result<Vec<DiffHunk>> {
+        let repo = Repository::open(&self.repo_path)?;
+        let mut diff_opts = DiffOptions::new();
+        diff_opts.pathspec(path);
+        diff_opts.context_lines(3);
+        diff_opts.include_untracked(true);
+        diff_opts.show_untracked_content(true);
+        diff_opts.recurse_untracked_dirs(true);
+
+        let head_tree = Self::get_head_tree(&repo);
+        let diff = repo.diff_tree_to_workdir_with_index(head_tree.as_ref(), Some(&mut diff_opts))?;
+
+        let mut hunks: Vec<DiffHunk> = Vec::new();
+        let mut current_hunk: Option<DiffHunk> = None;
+
+        diff.print(git2::DiffFormat::Patch, |_delta, hunk, line| {
+            if let Some(h) = hunk {
+                let header = String::from_utf8_lossy(h.header()).trim().to_string();
+                if current_hunk.is_none() || current_hunk.as_ref().unwrap().header != header {
+                    if let Some(completed) = current_hunk.take() {
+                        hunks.push(completed);
+                    }
+                    current_hunk = Some(DiffHunk {
+                        header,
+                        lines: Vec::new(),
+                    });
+                }
+            } else if current_hunk.is_none() {
+                current_hunk = Some(DiffHunk {
+                    header: format!("@@ -0,0 +1,{} @@", path),
+                    lines: Vec::new(),
+                });
+            }
+
+            let line_origin = line.origin();
+            let line_type = match line_origin {
+                '+' | '>' => LineType::Addition,
+                '-' | '<' => LineType::Deletion,
+                ' ' => LineType::Context,
+                'F' | 'H' | 'B' => LineType::Header,
+                _ => LineType::Context,
+            };
+
+            let content = String::from_utf8_lossy(line.content()).to_string();
+
+            let diff_line = DiffLine {
+                line_type,
+                old_lineno: line.old_lineno(),
+                new_lineno: line.new_lineno(),
+                content,
+            };
+
+            if let Some(ref mut h) = current_hunk {
+                h.lines.push(diff_line);
+            }
+
+            true
+        })?;
+
+        if let Some(completed) = current_hunk {
+            hunks.push(completed);
+        }
+
+        Ok(hunks)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn test_git_diff_fetching() -> Result<()> {
+        let temp_dir = std::env::temp_dir().join(format!("rev_engi_test_{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos()));
+        fs::create_dir_all(&temp_dir)?;
+
+        let repo = Repository::init(&temp_dir)?;
+
+        // Initial file commit
+        let test_file = temp_dir.join("test.txt");
+        fs::write(&test_file, "line 1\nline 2\n")?;
+
+        let mut index = repo.index()?;
+        index.add_path(Path::new("test.txt"))?;
+        index.write()?;
+        let tree_id = index.write_tree()?;
+        let tree = repo.find_tree(tree_id)?;
+        let sig = git2::Signature::now("Test", "test@example.com")?;
+        repo.commit(Some("HEAD"), &sig, &sig, "Initial commit", &tree, &[])?;
+
+        // Modify test.txt
+        fs::write(&test_file, "line 1\nline 2 modified\n")?;
+
+        // Create untracked file
+        let untracked_file = temp_dir.join("untracked.txt");
+        fs::write(&untracked_file, "untracked content line\n")?;
+
+        let service = GitRepoService::open(&temp_dir)?;
+        let files = service.fetch_changed_files()?;
+        assert!(files.len() >= 2);
+
+        let mod_diff = service.fetch_file_diff("test.txt")?;
+        assert!(!mod_diff.is_empty(), "Modified file diff should not be empty");
+
+        let untracked_diff = service.fetch_file_diff("untracked.txt")?;
+        assert!(!untracked_diff.is_empty(), "Untracked file diff should not be empty");
+
+        let _ = fs::remove_dir_all(&temp_dir);
+        Ok(())
+    }
+}

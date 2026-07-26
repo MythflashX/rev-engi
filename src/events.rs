@@ -1,0 +1,77 @@
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crate::app::{App, VimMode};
+
+pub fn handle_key_event(app: &mut App, key: KeyEvent) {
+    if app.show_help {
+        if key.code == KeyCode::Char('?') || key.code == KeyCode::Esc || key.code == KeyCode::Char('q') {
+            app.show_help = false;
+        }
+        return;
+    }
+
+    match app.vim_mode {
+        VimMode::Normal => match key.code {
+            KeyCode::Char('q') => {
+                app.should_quit = true;
+            }
+            KeyCode::Char('?') => {
+                app.show_help = true;
+            }
+            KeyCode::Char('j') | KeyCode::Down => {
+                app.move_down();
+            }
+            KeyCode::Char('k') | KeyCode::Up => {
+                app.move_up();
+            }
+            KeyCode::Char('h') | KeyCode::Char('l') | KeyCode::Tab => {
+                app.toggle_pane();
+            }
+            KeyCode::Char('g') => {
+                app.jump_top();
+            }
+            KeyCode::Char('G') => {
+                app.jump_bottom();
+            }
+            KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                app.half_page_down();
+            }
+            KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                app.half_page_up();
+            }
+            KeyCode::Char('/') => {
+                app.vim_mode = VimMode::Search;
+                app.search_query.clear();
+                app.update_list_state();
+                let _ = app.load_selected_file_diff();
+            }
+            KeyCode::Char('r') => {
+                let _ = app.reload_git_status();
+                app.status_msg = "Status refreshed".to_string();
+            }
+            KeyCode::Esc => {
+                if !app.search_query.is_empty() {
+                    app.search_query.clear();
+                    app.update_list_state();
+                    let _ = app.load_selected_file_diff();
+                }
+            }
+            _ => {}
+        },
+        VimMode::Search => match key.code {
+            KeyCode::Esc | KeyCode::Enter => {
+                app.vim_mode = VimMode::Normal;
+            }
+            KeyCode::Backspace => {
+                app.search_query.pop();
+                app.update_list_state();
+                let _ = app.load_selected_file_diff();
+            }
+            KeyCode::Char(c) => {
+                app.search_query.push(c);
+                app.update_list_state();
+                let _ = app.load_selected_file_diff();
+            }
+            _ => {}
+        },
+    }
+}

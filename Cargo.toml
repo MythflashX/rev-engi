@@ -1,0 +1,17 @@
+[package]
+name = "rev-engi-tui"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+ratatui = "0.29.0"
+crossterm = { version = "0.28.1", features = ["event-stream"] }
+tokio = { version = "1.40", features = ["full"] }
+anyhow = "1.0"
+git2 = "0.19"
+similar = "2.6"
+notify = "6.1"
+syntect = "5.2"
+clap = { version = "4.5", features = ["derive"] }
+tree-sitter = "0.24"
+unicode-width = "0.1"
