@@ -32,6 +32,18 @@ pub fn handle_key_event(app: &mut App, key: KeyEvent) {
             KeyCode::Char('G') => {
                 app.jump_bottom();
             }
+            KeyCode::Char(' ') | KeyCode::Char('m') => {
+                app.toggle_mark_reviewed();
+            }
+            KeyCode::Char('f') | KeyCode::Char('F') => {
+                app.toggle_flag_file();
+            }
+            KeyCode::Char('n') => {
+                app.jump_next_unreviewed();
+            }
+            KeyCode::Char('v') => {
+                app.toggle_diff_mode();
+            }
             KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 app.half_page_down();
             }

@@ -5,7 +5,7 @@ use ratatui::{
     widgets::{Block, Borders, List, ListItem, Paragraph},
     Frame,
 };
-use crate::app::{App, Pane, VimMode};
+use crate::app::{App, Pane, VimMode, ReviewStatus};
 use crate::git::FileStatus;
 
 pub fn render_file_list(f: &mut Frame, app: &App, area: Rect) {
@@ -32,6 +32,18 @@ pub fn render_file_list(f: &mut Frame, app: &App, area: Rect) {
                 Style::default().fg(badge_fg).bg(badge_bg).add_modifier(Modifier::BOLD),
             );
 
+            let review_status = app.get_review_status(&file.path);
+            let (review_fg, review_char) = match review_status {
+                ReviewStatus::Reviewed => (Color::Green, "✓"),
+                ReviewStatus::Flagged => (Color::Yellow, "!"),
+                ReviewStatus::Unreviewed => (Color::DarkGray, "o"),
+            };
+
+            let review_span = Span::styled(
+                format!("[{}] ", review_char),
+                Style::default().fg(review_fg).add_modifier(Modifier::BOLD),
+            );
+
             let stats_span = Span::styled(
                 format!(" +{}/-{}", file.additions, file.deletions),
                 Style::default().fg(Color::DarkGray),
@@ -39,11 +51,14 @@ pub fn render_file_list(f: &mut Frame, app: &App, area: Rect) {
 
             let name_style = if is_selected {
                 Style::default().fg(Color::Black).bg(Color::Cyan).add_modifier(Modifier::BOLD)
+            } else if review_status == ReviewStatus::Reviewed {
+                Style::default().fg(Color::DarkGray)
             } else {
                 Style::default().fg(Color::White)
             };
 
             let line = Line::from(vec![
+                review_span,
                 badge_span,
                 Span::styled(file.path.clone(), name_style),
                 stats_span,

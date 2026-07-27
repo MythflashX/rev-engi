@@ -65,6 +65,9 @@ pub fn render_header(f: &mut Frame, app: &App, area: Rect) {
             Span::styled(format!("[ {} ]", mode_text), Style::default().fg(mode_color).add_modifier(Modifier::BOLD)),
         ]),
         Line::from(vec![
+            Span::styled("Diff   : ", Style::default().fg(Color::DarkGray)),
+            Span::styled(app.diff_mode.display_name(), Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
+            Span::raw("  │  "),
             Span::styled("Status : ", Style::default().fg(Color::DarkGray)),
             Span::styled(app.status_msg.clone(), Style::default().fg(Color::Gray)),
         ]),

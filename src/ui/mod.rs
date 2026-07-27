@@ -21,7 +21,7 @@ pub fn render(f: &mut Frame, app: &App, highlighter: &DiffHighlighter) {
         .constraints([
             Constraint::Length(8), // Header
             Constraint::Min(5),    // Main content (Files + Diff)
-            Constraint::Length(3), // Footer
+            Constraint::Length(4), // Footer
         ])
         .split(f.area());
 
