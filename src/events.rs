@@ -44,6 +44,9 @@ pub fn handle_key_event(app: &mut App, key: KeyEvent) {
             KeyCode::Char('v') => {
                 app.toggle_diff_mode();
             }
+            KeyCode::Char('t') => {
+                app.toggle_background();
+            }
             KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 app.half_page_down();
             }
@@ -58,7 +61,7 @@ pub fn handle_key_event(app: &mut App, key: KeyEvent) {
             }
             KeyCode::Char('r') => {
                 let _ = app.reload_git_status();
-                app.status_msg = "Status refreshed".to_string();
+                app.set_status("Status refreshed");
             }
             KeyCode::Esc => {
                 if !app.search_query.is_empty() {

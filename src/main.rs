@@ -11,7 +11,10 @@ use std::time::Duration;
 use anyhow::Result;
 use clap::Parser;
 use crossterm::{
-    event::{self, Event as CrossEvent, KeyCode, KeyModifiers},
+    event::{
+        self, DisableMouseCapture, EnableMouseCapture, Event as CrossEvent, KeyCode, KeyModifiers,
+        MouseButton, MouseEventKind,
+    },
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
@@ -40,7 +43,7 @@ async fn main() -> Result<()> {
     // Initialize raw terminal
     enable_raw_mode()?;
     let mut stdout = io::stdout();
-    execute!(stdout, EnterAlternateScreen)?;
+    execute!(stdout, EnterAlternateScreen, EnableMouseCapture)?;
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
 
@@ -57,7 +60,7 @@ async fn main() -> Result<()> {
         Ok(app) => app,
         Err(e) => {
             disable_raw_mode()?;
-            execute!(io::stdout(), LeaveAlternateScreen)?;
+            execute!(io::stdout(), LeaveAlternateScreen, DisableMouseCapture)?;
             eprintln!("Error initializing git repository: {}", e);
             std::process::exit(1);
         }
@@ -67,31 +70,48 @@ async fn main() -> Result<()> {
 
     // Main TUI Render & Event Loop
     while !app.should_quit {
+        app.tick = app.tick.wrapping_add(1);
+        let term_size = terminal.size()?;
+        // Inner height of the diff pane: total minus header (3), footer (2) and pane borders (2)
+        app.viewport_height = term_size.height.saturating_sub(7);
+
         terminal.draw(|f| {
             ui::render(f, &app, &highlighter);
         })?;
 
         // Check for terminal events or background watcher updates
         if event::poll(Duration::from_millis(50))? {
-            if let CrossEvent::Key(key) = event::read()? {
-                if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
-                    app.should_quit = true;
-                } else {
-                    handle_key_event(&mut app, key);
+            match event::read()? {
+                CrossEvent::Key(key) => {
+                    if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+                        app.should_quit = true;
+                    } else {
+                        handle_key_event(&mut app, key);
+                    }
                 }
+                CrossEvent::Mouse(mouse) => {
+                    let pane = app.pane_at(mouse.column, term_size.width);
+                    match mouse.kind {
+                        MouseEventKind::ScrollDown => app.scroll_pane(pane, true, 3),
+                        MouseEventKind::ScrollUp => app.scroll_pane(pane, false, 3),
+                        MouseEventKind::Down(MouseButton::Left) => app.active_pane = pane,
+                        _ => {}
+                    }
+                }
+                _ => {}
             }
         }
 
         // Drain watcher notifications to trigger live auto-refresh
         if watcher_rx.try_recv().is_ok() {
             let _ = app.reload_git_status();
-            app.status_msg = "Auto-refreshed from file change".to_string();
+            app.set_status("Auto-refreshed from file change");
         }
     }
 
     // Restore terminal settings
     disable_raw_mode()?;
-    execute!(terminal.backend_mut(), LeaveAlternateScreen)?;
+    execute!(terminal.backend_mut(), LeaveAlternateScreen, DisableMouseCapture)?;
     terminal.show_cursor()?;
 
     println!("Exited Rev-Engi.");

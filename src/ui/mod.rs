@@ -1,3 +1,4 @@
+pub mod theme;
 pub mod header;
 pub mod file_list;
 pub mod diff_view;
@@ -6,6 +7,8 @@ pub mod help;
 
 use ratatui::{
     layout::{Constraint, Direction, Layout},
+    style::Style,
+    widgets::Block,
     Frame,
 };
 use crate::app::App;
@@ -16,12 +19,21 @@ use footer::render_footer;
 use help::render_help_popup;
 
 pub fn render(f: &mut Frame, app: &App, highlighter: &DiffHighlighter) {
+    // Optional opaque base layer ('t' toggles) so the UI stays legible on
+    // transparent terminals; otherwise the terminal's own background shows through.
+    if app.opaque_bg {
+        f.render_widget(
+            Block::default().style(Style::default().bg(theme::BG)),
+            f.area(),
+        );
+    }
+
     let main_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(8), // Header
+            Constraint::Length(3), // Compact header bar
             Constraint::Min(5),    // Main content (Files + Diff)
-            Constraint::Length(4), // Footer
+            Constraint::Length(2), // Borderless status + hints footer
         ])
         .split(f.area());
 
@@ -39,6 +51,6 @@ pub fn render(f: &mut Frame, app: &App, highlighter: &DiffHighlighter) {
     render_footer(f, app, main_chunks[2]);
 
     if app.show_help {
-        render_help_popup(f, f.area());
+        render_help_popup(f, f.area(), app.opaque_bg);
     }
 }

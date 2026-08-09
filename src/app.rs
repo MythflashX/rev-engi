@@ -1,6 +1,7 @@
 use anyhow::Result;
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 use ratatui::widgets::ListState;
 use crate::git::{GitRepoService, GitFile, DiffHunk};
 
@@ -14,15 +15,6 @@ pub enum Pane {
 pub enum VimMode {
     Normal,
     Search,
-}
-
-impl VimMode {
-    pub fn display_name(&self) -> &'static str {
-        match self {
-            VimMode::Normal => "NORMAL",
-            VimMode::Search => "SEARCH",
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +64,11 @@ pub struct App {
     pub search_query: String,
     pub branch_name: String,
     pub status_msg: String,
+    pub status_set_at: Instant,
+    pub last_refresh: Instant,
+    pub tick: u64,
+    pub viewport_height: u16,
+    pub opaque_bg: bool,
     pub show_help: bool,
     pub should_quit: bool,
 }
@@ -93,7 +90,12 @@ impl App {
             diff_mode: DiffViewMode::Unified,
             search_query: String::new(),
             branch_name,
-            status_msg: "Rev-Engi Review Mode | Press '?' for keybindings".to_string(),
+            status_msg: "Ready · press ? for keybindings".to_string(),
+            status_set_at: Instant::now(),
+            last_refresh: Instant::now(),
+            tick: 0,
+            viewport_height: 20,
+            opaque_bg: false,
             show_help: false,
             should_quit: false,
         };
@@ -102,7 +104,23 @@ impl App {
         Ok(app)
     }
 
+    pub fn set_status(&mut self, msg: impl Into<String>) {
+        self.status_msg = msg.into();
+        self.status_set_at = Instant::now();
+    }
+
+    /// Recent status messages render highlighted, then fade to dim.
+    pub fn status_is_fresh(&self) -> bool {
+        self.status_set_at.elapsed() < Duration::from_secs(4)
+    }
+
+    /// Drives the header spinner for a short burst after any git reload.
+    pub fn is_refreshing(&self) -> bool {
+        self.last_refresh.elapsed() < Duration::from_millis(700)
+    }
+
     pub fn reload_git_status(&mut self) -> Result<()> {
+        self.last_refresh = Instant::now();
         let files = self.git_service.fetch_changed_files()?;
         
         // Retain existing review statuses for files that are still changed
@@ -149,7 +167,7 @@ impl App {
             }
             Err(e) => {
                 self.diff_hunks.clear();
-                self.status_msg = format!("Failed to load diff: {}", e);
+                self.set_status(format!("Failed to load diff: {}", e));
             }
         }
         self.diff_scroll = 0;
@@ -194,10 +212,10 @@ impl App {
             self.review_statuses.insert(path.clone(), next_status);
 
             if next_status == ReviewStatus::Reviewed {
-                self.status_msg = format!("Marked {} as reviewed", path);
+                self.set_status(format!("✓ Reviewed {}", path));
                 self.move_down(); // Advance automatically to next file
             } else {
-                self.status_msg = format!("Unmarked {}", path);
+                self.set_status(format!("Unmarked {}", path));
             }
         }
     }
@@ -211,10 +229,11 @@ impl App {
                 _ => ReviewStatus::Flagged,
             };
             self.review_statuses.insert(path.clone(), next_status);
-            self.status_msg = match next_status {
-                ReviewStatus::Flagged => format!("Flagged {} for review", path),
+            let msg = match next_status {
+                ReviewStatus::Flagged => format!("! Flagged {} for attention", path),
                 _ => format!("Unflagged {}", path),
             };
+            self.set_status(msg);
         }
     }
 
@@ -241,10 +260,19 @@ impl App {
             self.selected_file_idx = file_idx;
             self.file_list_state.select(Some(pos));
             let _ = self.load_selected_file_diff();
-            self.status_msg = format!("Jumped to next unreviewed: {}", path);
+            self.set_status(format!("→ {}", path));
         } else {
-            self.status_msg = "All files have been reviewed!".to_string();
+            self.set_status("All files reviewed 🎉");
         }
+    }
+
+    pub fn toggle_background(&mut self) {
+        self.opaque_bg = !self.opaque_bg;
+        self.set_status(if self.opaque_bg {
+            "Background: black"
+        } else {
+            "Background: transparent"
+        });
     }
 
     pub fn toggle_diff_mode(&mut self) {
@@ -252,7 +280,7 @@ impl App {
             DiffViewMode::Unified => DiffViewMode::Split,
             DiffViewMode::Split => DiffViewMode::Unified,
         };
-        self.status_msg = format!("Diff view set to: {}", self.diff_mode.display_name());
+        self.set_status(format!("Diff view: {}", self.diff_mode.display_name()));
     }
 
     pub fn review_stats(&self) -> (usize, usize, usize, usize) {
@@ -355,15 +383,19 @@ impl App {
     }
 
     pub fn half_page_down(&mut self) {
-        for _ in 0..10 {
+        for _ in 0..self.half_page_step() {
             self.move_down();
         }
     }
 
     pub fn half_page_up(&mut self) {
-        for _ in 0..10 {
+        for _ in 0..self.half_page_step() {
             self.move_up();
         }
+    }
+
+    fn half_page_step(&self) -> usize {
+        (self.viewport_height / 2).max(5) as usize
     }
 
     pub fn toggle_pane(&mut self) {
@@ -371,5 +403,30 @@ impl App {
             Pane::Files => Pane::Diff,
             Pane::Diff => Pane::Files,
         };
+    }
+
+    // --- Mouse Support ---
+
+    /// Maps a terminal column onto the pane underneath it (file sidebar is the left 30%).
+    pub fn pane_at(&self, column: u16, terminal_width: u16) -> Pane {
+        if column < terminal_width * 3 / 10 {
+            Pane::Files
+        } else {
+            Pane::Diff
+        }
+    }
+
+    /// Scrolls the pane under the mouse wheel without stealing keyboard focus.
+    pub fn scroll_pane(&mut self, pane: Pane, down: bool, lines: usize) {
+        let prev = self.active_pane;
+        self.active_pane = pane;
+        for _ in 0..lines {
+            if down {
+                self.move_down();
+            } else {
+                self.move_up();
+            }
+        }
+        self.active_pane = prev;
     }
 }

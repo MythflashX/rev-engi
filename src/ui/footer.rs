@@ -1,69 +1,83 @@
 use ratatui::{
-    layout::Rect,
-    style::{Color, Modifier, Style},
+    layout::{Alignment, Constraint, Direction, Layout, Rect},
+    style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Paragraph},
+    widgets::Paragraph,
     Frame,
 };
 use crate::app::{App, VimMode};
+use crate::ui::theme;
 
 pub fn render_footer(f: &mut Frame, app: &App, area: Rect) {
-    let (total_files, reviewed, flagged, remaining) = app.review_stats();
-    let pct = if total_files == 0 { 100 } else { (reviewed * 100) / total_files };
-    let bar_filled = if total_files == 0 { 16 } else { (reviewed * 16) / total_files };
-    let bar_str = format!("[{}{}] {}%", "█".repeat(bar_filled), "░".repeat(16 - bar_filled), pct);
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(1), Constraint::Length(1)])
+        .split(area);
 
-    let review_line = Line::from(vec![
-        Span::styled(" Review: ", Style::default().fg(Color::DarkGray)),
-        Span::styled(format!("{}/{} files ", reviewed, total_files), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
-        Span::styled(bar_str, Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
-        Span::raw("   │   "),
-        Span::styled("[✓] ", Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)),
-        Span::styled(format!("{} reviewed    ", reviewed), Style::default().fg(Color::White)),
-        Span::styled("[!] ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-        Span::styled(format!("{} flagged    ", flagged), Style::default().fg(Color::White)),
-        Span::styled("[o] ", Style::default().fg(Color::DarkGray).add_modifier(Modifier::BOLD)),
-        Span::styled(format!("{} remaining", remaining), Style::default().fg(Color::White)),
+    // Row 1 — status message (left) + review progress (right)
+    let status_style = if app.status_is_fresh() {
+        Style::default().fg(theme::ACCENT)
+    } else {
+        theme::dim()
+    };
+    let status = Line::from(vec![
+        Span::raw(" "),
+        Span::styled(app.status_msg.clone(), status_style),
     ]);
 
-    let key_hints = match app.vim_mode {
-        VimMode::Normal => vec![
-            Span::styled(" Space/m", Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)),
-            Span::raw(":Mark  "),
-            Span::styled("f", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-            Span::raw(":Flag  "),
-            Span::styled("n", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
-            Span::raw(":Next  "),
-            Span::styled("v", Style::default().fg(Color::Magenta).add_modifier(Modifier::BOLD)),
-            Span::raw(":Split/Unified  "),
-            Span::styled("j/k", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-            Span::raw(":Nav  "),
-            Span::styled("Tab", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-            Span::raw(":Pane  "),
-            Span::styled("/", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-            Span::raw(":Search  "),
-            Span::styled("r", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-            Span::raw(":Refresh  "),
-            Span::styled("?", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-            Span::raw(":Help  "),
-            Span::styled("q", Style::default().fg(Color::Red).add_modifier(Modifier::BOLD)),
-            Span::raw(":Quit"),
-        ],
-        VimMode::Search => vec![
-            Span::styled(" Type", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-            Span::raw(":Filter files  "),
-            Span::styled("Esc/Enter", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-            Span::raw(":Confirm search"),
-        ],
-    };
+    let (total, reviewed, flagged, remaining) = app.review_stats();
+    let pct = if total == 0 { 100 } else { (reviewed * 100) / total };
+    let bar_width = 14usize;
+    let filled = if total == 0 { bar_width } else { (reviewed * bar_width) / total };
 
-    let hints_line = Line::from(key_hints);
-    let footer_lines = vec![review_line, hints_line];
+    let progress = Line::from(vec![
+        Span::styled("✓ ", Style::default().fg(theme::GREEN).add_modifier(Modifier::BOLD)),
+        Span::styled(format!("{}", reviewed), Style::default().fg(theme::FG)),
+        Span::styled("  ! ", Style::default().fg(theme::YELLOW).add_modifier(Modifier::BOLD)),
+        Span::styled(format!("{}", flagged), Style::default().fg(theme::FG)),
+        Span::styled("  ○ ", theme::dim()),
+        Span::styled(format!("{}", remaining), Style::default().fg(theme::FG)),
+        Span::raw("  "),
+        Span::styled("━".repeat(filled), theme::accent()),
+        Span::styled("━".repeat(bar_width - filled), Style::default().fg(theme::DIMMER)),
+        Span::styled(format!(" {:>3}% ", pct), Style::default().fg(theme::FG).add_modifier(Modifier::BOLD)),
+    ]);
 
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::DarkGray));
+    f.render_widget(Paragraph::new(status).alignment(Alignment::Left), rows[0]);
+    f.render_widget(Paragraph::new(progress).alignment(Alignment::Right), rows[0]);
 
-    let paragraph = Paragraph::new(footer_lines).block(block);
-    f.render_widget(paragraph, area);
+    // Row 2 — contextual key hints
+    let mut hints: Vec<Span> = vec![Span::raw(" ")];
+    let sep = || Span::styled("  ·  ", Style::default().fg(theme::DIMMER));
+
+    match app.vim_mode {
+        VimMode::Normal => {
+            let pairs: [(&str, &str); 9] = [
+                ("space", "mark"),
+                ("f", "flag"),
+                ("n", "next"),
+                ("v", "view"),
+                ("/", "filter"),
+                ("tab", "pane"),
+                ("r", "refresh"),
+                ("?", "help"),
+                ("q", "quit"),
+            ];
+            for (i, (key, label)) in pairs.iter().enumerate() {
+                if i > 0 {
+                    hints.push(sep());
+                }
+                hints.extend(theme::key_hint(key, label));
+            }
+        }
+        VimMode::Search => {
+            hints.extend(theme::key_hint("type", "to filter files"));
+            hints.push(sep());
+            hints.extend(theme::key_hint("enter", "confirm"));
+            hints.push(sep());
+            hints.extend(theme::key_hint("esc", "close"));
+        }
+    }
+
+    f.render_widget(Paragraph::new(Line::from(hints)), rows[1]);
 }

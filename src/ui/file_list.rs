@@ -1,96 +1,154 @@
 use ratatui::{
-    layout::Rect,
-    style::{Color, Modifier, Style},
+    layout::{Margin, Rect},
+    style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, List, ListItem, Paragraph},
+    widgets::{List, ListItem, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState},
     Frame,
 };
 use crate::app::{App, Pane, VimMode, ReviewStatus};
 use crate::git::FileStatus;
+use crate::ui::theme;
 
 pub fn render_file_list(f: &mut Frame, app: &App, area: Rect) {
     let is_focused = app.active_pane == Pane::Files;
-    let border_color = if is_focused { Color::Cyan } else { Color::DarkGray };
-
     let filtered = app.filtered_files();
 
     let items: Vec<ListItem> = filtered
         .iter()
-        .map(|(idx, file)| {
-            let is_selected = *idx == app.selected_file_idx;
-
-            let (badge_fg, badge_bg) = match file.status {
-                FileStatus::Modified => (Color::Yellow, Color::Reset),
-                FileStatus::Added => (Color::Green, Color::Reset),
-                FileStatus::Deleted => (Color::Red, Color::Reset),
-                FileStatus::Renamed => (Color::Blue, Color::Reset),
-                FileStatus::Untracked => (Color::Magenta, Color::Reset),
-            };
-
-            let badge_span = Span::styled(
-                format!("[{}] ", file.status.badge()),
-                Style::default().fg(badge_fg).bg(badge_bg).add_modifier(Modifier::BOLD),
-            );
-
+        .map(|(_, file)| {
             let review_status = app.get_review_status(&file.path);
             let (review_fg, review_char) = match review_status {
-                ReviewStatus::Reviewed => (Color::Green, "✓"),
-                ReviewStatus::Flagged => (Color::Yellow, "!"),
-                ReviewStatus::Unreviewed => (Color::DarkGray, "o"),
+                ReviewStatus::Reviewed => (theme::GREEN, "✓"),
+                ReviewStatus::Flagged => (theme::YELLOW, "!"),
+                ReviewStatus::Unreviewed => (theme::DIMMER, "○"),
             };
-
             let review_span = Span::styled(
-                format!("[{}] ", review_char),
+                format!("{} ", review_char),
                 Style::default().fg(review_fg).add_modifier(Modifier::BOLD),
             );
 
-            let stats_span = Span::styled(
-                format!(" +{}/-{}", file.additions, file.deletions),
-                Style::default().fg(Color::DarkGray),
+            let badge_fg = match file.status {
+                FileStatus::Modified => theme::YELLOW,
+                FileStatus::Added => theme::GREEN,
+                FileStatus::Deleted => theme::RED,
+                FileStatus::Renamed => theme::BLUE,
+                FileStatus::Untracked => theme::MAGENTA,
+            };
+            let badge_span = Span::styled(
+                format!("{} ", file.status.badge()),
+                Style::default().fg(badge_fg).add_modifier(Modifier::BOLD),
             );
 
-            let name_style = if is_selected {
-                Style::default().fg(Color::Black).bg(Color::Cyan).add_modifier(Modifier::BOLD)
-            } else if review_status == ReviewStatus::Reviewed {
-                Style::default().fg(Color::DarkGray)
-            } else {
-                Style::default().fg(Color::White)
-            };
+            let mut spans = vec![review_span, badge_span];
+            spans.extend(path_spans(app, &file.path, review_status));
+            spans.push(Span::styled(
+                format!(" +{} −{}", file.additions, file.deletions),
+                Style::default().fg(theme::DIMMER),
+            ));
 
-            let line = Line::from(vec![
-                review_span,
-                badge_span,
-                Span::styled(file.path.clone(), name_style),
-                stats_span,
-            ]);
-
-            ListItem::new(line)
+            ListItem::new(Line::from(spans))
         })
         .collect();
 
     let title = if app.vim_mode == VimMode::Search {
-        format!(" Files (Search: {}) ", app.search_query)
+        format!(" /{}▌ ", app.search_query)
     } else {
-        format!(" Changed Files ({}) ", filtered.len())
+        format!(" Files · {} ", filtered.len())
     };
-
-    let list_block = Block::default()
-        .title(Span::styled(title, Style::default().fg(if is_focused { Color::Cyan } else { Color::Gray }).add_modifier(Modifier::BOLD)))
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(border_color));
+    let list_block = theme::panel(title, is_focused);
 
     if items.is_empty() {
         let empty_msg = if app.git_files.is_empty() {
-            "No changes detected in working tree"
+            "Working tree clean — nothing to review"
         } else {
-            "No files match current search filter"
+            "No files match this filter"
         };
-        let paragraph = Paragraph::new(Span::styled(empty_msg, Style::default().fg(Color::DarkGray)))
-            .block(list_block);
+        let paragraph = Paragraph::new(Span::styled(empty_msg, theme::dim())).block(list_block);
         f.render_widget(paragraph, area);
-    } else {
-        let list = List::new(items).block(list_block);
-        let mut list_state = app.file_list_state.clone();
-        f.render_stateful_widget(list, area, &mut list_state);
+        return;
     }
+
+    let list = List::new(items)
+        .block(list_block)
+        .highlight_style(
+            Style::default()
+                .bg(theme::SEL_BG)
+                .add_modifier(Modifier::BOLD),
+        )
+        .highlight_symbol("❯ ");
+
+    let mut list_state = app.file_list_state.clone();
+    f.render_stateful_widget(list, area, &mut list_state);
+
+    // Scrollbar only when the list overflows its viewport
+    let inner_height = area.height.saturating_sub(2) as usize;
+    if filtered.len() > inner_height {
+        let position = list_state.selected().unwrap_or(0);
+        let mut sb_state = ScrollbarState::new(filtered.len()).position(position);
+        let scrollbar = Scrollbar::new(ScrollbarOrientation::VerticalRight)
+            .begin_symbol(None)
+            .end_symbol(None)
+            .track_symbol(Some("│"))
+            .thumb_symbol("┃")
+            .track_style(Style::default().fg(theme::DIMMER))
+            .thumb_style(theme::accent());
+        f.render_stateful_widget(
+            scrollbar,
+            area.inner(Margin { vertical: 1, horizontal: 0 }),
+            &mut sb_state,
+        );
+    }
+}
+
+/// Renders a path as a dim directory prefix + bright filename, with the active
+/// search query underlined in accent wherever it matches.
+fn path_spans<'a>(app: &App, path: &'a str, review: ReviewStatus) -> Vec<Span<'a>> {
+    let (dir, name) = match path.rfind('/') {
+        Some(pos) => (&path[..=pos], &path[pos + 1..]),
+        None => ("", path),
+    };
+
+    let name_fg = if review == ReviewStatus::Reviewed { theme::DIM } else { theme::FG };
+    let dir_style = Style::default().fg(theme::DIM);
+    let name_style = Style::default().fg(name_fg);
+
+    let query = app.search_query.to_lowercase();
+    if query.is_empty() {
+        let mut spans = Vec::new();
+        if !dir.is_empty() {
+            spans.push(Span::styled(dir, dir_style));
+        }
+        spans.push(Span::styled(name, name_style));
+        return spans;
+    }
+
+    let mut spans = Vec::new();
+    for (text, base) in [(dir, dir_style), (name, name_style)] {
+        if text.is_empty() {
+            continue;
+        }
+        let lower = text.to_lowercase();
+        let mut pos = 0;
+        while let Some(hit) = lower[pos..].find(&query) {
+            let start = pos + hit;
+            let end = start + query.len();
+            if !text.is_char_boundary(start) || !text.is_char_boundary(end) {
+                break;
+            }
+            if start > pos {
+                spans.push(Span::styled(&text[pos..start], base));
+            }
+            spans.push(Span::styled(
+                &text[start..end],
+                Style::default()
+                    .fg(theme::ACCENT)
+                    .add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
+            ));
+            pos = end;
+        }
+        if pos < text.len() {
+            spans.push(Span::styled(&text[pos..], base));
+        }
+    }
+    spans
 }

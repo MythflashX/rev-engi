@@ -32,9 +32,15 @@
   - Press **`v`** to toggle instantly between **Unified Diff Mode** and **Side-by-Side Split Diff Mode**.
   - Synchronized vertical scrolling for left (HEAD/Old) and right (Working Tree/New) diff panes.
 
+- 🧠 **Word-Level (Intraline) Diff Highlighting**:
+  - Paired changed lines are diffed word-by-word — only the words that actually changed get the strong highlight, GitHub-style.
+
 - 🎨 **Syntax Highlighting & Modern Aesthetics**:
-  - Language-aware syntax highlighting via `syntect` (Base16 Ocean color palette).
-  - High-contrast, clean TUI design with dark charcoal grey addition highlights and clear badge indicators.
+  - Compact single-bar header, rounded borders, and a black & red theme. Press `t` to switch between a transparent background and a solid black one.
+  - Language-aware syntax highlighting via `syntect`, scrollbars on overflowing panes, and an animated sync spinner.
+
+- 🖱️ **Mouse Support**:
+  - Wheel-scroll either pane under the cursor; click a pane to focus it.
 
 - ⚡ **Live Auto-Refresh Watcher**:
   - Asynchronous background file watcher (`notify` crate) automatically reloads Git statuses and diffs when files are saved.
@@ -52,6 +58,7 @@
 | **`f`** | **Flag / Unflag File** (marks file for further attention) |
 | **`n`** | **Next Unreviewed File** (jumps directly to the next pending file) |
 | **`v`** | **Toggle Diff View** (switch between **Unified** and **Side-by-Side Split**) |
+| **`t`** | **Toggle Background** (transparent terminal background or solid black) |
 | **`j`** / **`k`** | Navigate down / up in active pane |
 | **`g`** / **`G`** | Jump to top / bottom of current view |
 | **`Ctrl+d`** / **`Ctrl+u`** | Scroll half page down / up |
@@ -60,6 +67,7 @@
 | **`r`** | Force refresh Git repository status |
 | **`?`** | Toggle keybindings help dialog |
 | **`q`** / **`Esc`** | Quit application or close modal dialog |
+| **Mouse wheel / click** | Scroll the pane under the cursor / focus a pane |
 
 ---
 
@@ -129,10 +137,11 @@ rev-engi-tui/
 │   │   └── parser.rs           # Line change statistics parser
 │   └── ui/
 │       ├── mod.rs              # Master UI layout renderer
-│       ├── header.rs           # ASCII banner & review progress bar renderer
-│       ├── file_list.rs        # Sidebar list & review status badge renderer
-│       ├── diff_view.rs        # Unified & Side-by-Side split diff renderer
-│       ├── footer.rs           # Keybinding hints bar renderer
+│       ├── theme.rs            # Shared color palette & panel styling
+│       ├── header.rs           # Compact status bar (repo, branch, spinner, mode)
+│       ├── file_list.rs        # Sidebar list, review badges & scrollbar
+│       ├── diff_view.rs        # Unified & split diff renderer + word-level diff
+│       ├── footer.rs           # Status toast, progress bar & keybinding hints
 │       └── help.rs             # Help popup modal renderer
 └── README.md                   # Documentation
 ```

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use git2::{Repository, StatusOptions, DiffOptions, Tree};
 use anyhow::{Result, anyhow};
@@ -94,6 +95,7 @@ impl GitRepoService {
             .include_ignored(false);
 
         let statuses = repo.statuses(Some(&mut opts))?;
+        let stats = self.per_file_diff_stats(&repo).unwrap_or_default();
         let mut files = Vec::new();
 
         for entry in statuses.iter() {
@@ -112,7 +114,7 @@ impl GitRepoService {
                 FileStatus::Modified
             };
 
-            let (additions, deletions) = self.get_file_diff_stats(&repo, &path).unwrap_or((0, 0));
+            let (additions, deletions) = stats.get(&path).copied().unwrap_or((0, 0));
 
             files.push(GitFile {
                 path,
@@ -126,17 +128,41 @@ impl GitRepoService {
         Ok(files)
     }
 
-    fn get_file_diff_stats(&self, repo: &Repository, path: &str) -> Result<(usize, usize)> {
+    /// Computes additions/deletions for every changed file in a single diff pass,
+    /// instead of running one full workdir diff per file.
+    fn per_file_diff_stats(&self, repo: &Repository) -> Result<HashMap<String, (usize, usize)>> {
         let mut diff_opts = DiffOptions::new();
-        diff_opts.pathspec(path);
         diff_opts.include_untracked(true);
         diff_opts.show_untracked_content(true);
         diff_opts.recurse_untracked_dirs(true);
 
         let head_tree = Self::get_head_tree(repo);
         let diff = repo.diff_tree_to_workdir_with_index(head_tree.as_ref(), Some(&mut diff_opts))?;
-        let stats = diff.stats()?;
-        Ok((stats.insertions(), stats.deletions()))
+
+        let mut counts: HashMap<String, (usize, usize)> = HashMap::new();
+        diff.foreach(
+            &mut |_, _| true,
+            None,
+            None,
+            Some(&mut |delta, _hunk, line| {
+                let path = delta
+                    .new_file()
+                    .path()
+                    .or_else(|| delta.old_file().path())
+                    .map(|p| p.to_string_lossy().to_string());
+                if let Some(path) = path {
+                    let entry = counts.entry(path).or_insert((0, 0));
+                    match line.origin() {
+                        '+' | '>' => entry.0 += 1,
+                        '-' | '<' => entry.1 += 1,
+                        _ => {}
+                    }
+                }
+                true
+            }),
+        )?;
+
+        Ok(counts)
     }
 
     pub fn fetch_file_diff(&self, path: &str) -> Result<Vec<DiffHunk>> {
@@ -155,6 +181,13 @@ impl GitRepoService {
         let mut current_hunk: Option<DiffHunk> = None;
 
         diff.print(git2::DiffFormat::Patch, |_delta, hunk, line| {
+            let line_origin = line.origin();
+            // Skip raw patch metadata: file headers ('F') and hunk headers ('H')
+            // are already surfaced via DiffHunk::header.
+            if line_origin == 'F' || line_origin == 'H' {
+                return true;
+            }
+
             if let Some(h) = hunk {
                 let header = String::from_utf8_lossy(h.header()).trim().to_string();
                 if current_hunk.is_none() || current_hunk.as_ref().unwrap().header != header {
@@ -168,17 +201,16 @@ impl GitRepoService {
                 }
             } else if current_hunk.is_none() {
                 current_hunk = Some(DiffHunk {
-                    header: format!("@@ -0,0 +1,{} @@", path),
+                    header: format!("@@ {} @@", path),
                     lines: Vec::new(),
                 });
             }
 
-            let line_origin = line.origin();
             let line_type = match line_origin {
                 '+' | '>' => LineType::Addition,
                 '-' | '<' => LineType::Deletion,
                 ' ' => LineType::Context,
-                'F' | 'H' | 'B' => LineType::Header,
+                'B' => LineType::Header,
                 _ => LineType::Context,
             };
 

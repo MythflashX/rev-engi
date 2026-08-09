@@ -1,99 +1,83 @@
 use ratatui::{
-    layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Color, Modifier, Style},
+    layout::{Alignment, Rect},
+    style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, Paragraph},
+    widgets::{Block, BorderType, Borders, Clear, Padding, Paragraph},
     Frame,
 };
+use crate::ui::theme;
 
-pub fn render_help_popup(f: &mut Frame, area: Rect) {
-    let popup_area = centered_rect(70, 70, area);
+fn section(title: &str) -> Line<'static> {
+    Line::from(Span::styled(
+        format!("  {}", title),
+        Style::default().fg(theme::ACCENT).add_modifier(Modifier::BOLD),
+    ))
+}
+
+fn binding(key: &str, desc: &str) -> Line<'static> {
+    Line::from(vec![
+        Span::styled(format!("  {:<12}", key), Style::default().fg(theme::FG).add_modifier(Modifier::BOLD)),
+        Span::styled(desc.to_string(), theme::dim()),
+    ])
+}
+
+pub fn render_help_popup(f: &mut Frame, area: Rect, opaque_bg: bool) {
+    let popup_area = centered_fixed(58, 25, area);
 
     f.render_widget(Clear, popup_area);
 
     let help_text = vec![
-        Line::from(Span::styled("REV-ENGI CODE REVIEW & VIM KEYBINDINGS", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))),
+        section("Review"),
+        binding("space / m", "Mark file reviewed & advance"),
+        binding("f", "Flag file for attention"),
+        binding("n", "Jump to next unreviewed file"),
         Line::from(""),
-        Line::from(vec![
-            Span::styled("  Space / m   ", Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)),
-            Span::raw("Mark active file as reviewed & advance"),
-        ]),
-        Line::from(vec![
-            Span::styled("  f           ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-            Span::raw("Flag file for further review / attention"),
-        ]),
-        Line::from(vec![
-            Span::styled("  n           ", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
-            Span::raw("Jump to next unreviewed file"),
-        ]),
-        Line::from(vec![
-            Span::styled("  v           ", Style::default().fg(Color::Magenta).add_modifier(Modifier::BOLD)),
-            Span::raw("Toggle between Unified and Side-by-Side Split Diff"),
-        ]),
-        Line::from(vec![
-            Span::styled("  j / k       ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-            Span::raw("Move selection down / up"),
-        ]),
-        Line::from(vec![
-            Span::styled("  h / l / Tab ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-            Span::raw("Switch focus between File List & Diff Viewer"),
-        ]),
-        Line::from(vec![
-            Span::styled("  g / G       ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-            Span::raw("Jump to top / bottom of active view"),
-        ]),
-        Line::from(vec![
-            Span::styled("  Ctrl+d / u  ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-            Span::raw("Half page scroll down / up"),
-        ]),
-        Line::from(vec![
-            Span::styled("  /           ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-            Span::raw("Search / filter changed files"),
-        ]),
-        Line::from(vec![
-            Span::styled("  r           ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-            Span::raw("Force refresh git diff status"),
-        ]),
-        Line::from(vec![
-            Span::styled("  ?           ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-            Span::raw("Toggle this help popup"),
-        ]),
-        Line::from(vec![
-            Span::styled("  q / Esc     ", Style::default().fg(Color::Red).add_modifier(Modifier::BOLD)),
-            Span::raw("Quit application or close dialog"),
-        ]),
+        section("Navigate"),
+        binding("j / k", "Move down / up"),
+        binding("g / G", "Jump to top / bottom"),
+        binding("ctrl+d / u", "Half page down / up"),
+        binding("h / l / tab", "Switch pane focus"),
+        binding("mouse", "Wheel scrolls · click focuses"),
         Line::from(""),
-        Line::from(Span::styled("Press '?' or Esc to close help", Style::default().fg(Color::DarkGray))),
+        section("View"),
+        binding("v", "Toggle unified / split diff"),
+        binding("t", "Toggle transparent / black background"),
+        binding("/", "Filter files"),
+        binding("r", "Refresh git status"),
+        Line::from(""),
+        section("Other"),
+        binding("?", "Toggle this help"),
+        binding("q / ctrl+c", "Quit"),
     ];
 
     let block = Block::default()
-        .title(Span::styled(" Keyboard Shortcuts ", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)))
+        .title(Span::styled(
+            " ◆ Keybindings ",
+            Style::default().fg(theme::ACCENT).add_modifier(Modifier::BOLD),
+        ))
+        .title_bottom(Line::from(Span::styled(" esc to close ", theme::dim())).alignment(Alignment::Right))
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::Cyan));
+        .border_type(BorderType::Rounded)
+        .border_style(theme::accent())
+        .padding(Padding::vertical(1));
 
-    let paragraph = Paragraph::new(help_text)
+    let mut paragraph = Paragraph::new(help_text)
         .block(block)
         .alignment(Alignment::Left);
+    if opaque_bg {
+        paragraph = paragraph.style(Style::default().bg(theme::BG));
+    }
 
     f.render_widget(paragraph, popup_area);
 }
 
-fn centered_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect {
-    let popup_layout = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Percentage((100 - percent_y) / 2),
-            Constraint::Percentage(percent_y),
-            Constraint::Percentage((100 - percent_y) / 2),
-        ])
-        .split(r);
-
-    Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Percentage((100 - percent_x) / 2),
-            Constraint::Percentage(percent_x),
-            Constraint::Percentage((100 - percent_x) / 2),
-        ])
-        .split(popup_layout[1])[1]
+fn centered_fixed(width: u16, height: u16, r: Rect) -> Rect {
+    let w = width.min(r.width);
+    let h = height.min(r.height);
+    Rect {
+        x: r.x + (r.width - w) / 2,
+        y: r.y + (r.height - h) / 2,
+        width: w,
+        height: h,
+    }
 }
