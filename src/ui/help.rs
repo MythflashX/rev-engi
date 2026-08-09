@@ -22,24 +22,26 @@ fn binding(key: &str, desc: &str) -> Line<'static> {
 }
 
 pub fn render_help_popup(f: &mut Frame, area: Rect, opaque_bg: bool) {
-    let popup_area = centered_fixed(58, 25, area);
+    let popup_area = centered_fixed(58, 28, area);
 
     f.render_widget(Clear, popup_area);
 
     let help_text = vec![
         section("Review"),
         binding("space / m", "Mark file reviewed & advance"),
-        binding("f", "Flag file for attention"),
+        binding("F", "Flag file for attention"),
         binding("n", "Jump to next unreviewed file"),
         Line::from(""),
         section("Navigate"),
         binding("j / k", "Move down / up"),
+        binding("h / l", "Scroll diff left / right (0 resets)"),
         binding("g / G", "Jump to top / bottom"),
         binding("ctrl+d / u", "Half page down / up"),
-        binding("h / l / tab", "Switch pane focus"),
+        binding("ctrl+h/l tab", "Switch pane focus"),
         binding("mouse", "Wheel scrolls · click focuses"),
         Line::from(""),
         section("View"),
+        binding("f", "Toggle full file / changed hunks only"),
         binding("v", "Toggle unified / split diff"),
         binding("t", "Toggle transparent / black background"),
         binding("/", "Filter files"),

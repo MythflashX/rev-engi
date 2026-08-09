@@ -55,14 +55,16 @@
 | Shortcut | Description |
 | :--- | :--- |
 | **`Space`** / **`m`** | **Mark as Reviewed** (toggles state & advances to next file automatically) |
-| **`f`** | **Flag / Unflag File** (marks file for further attention) |
+| **`F`** | **Flag / Unflag File** (marks file for further attention) |
 | **`n`** | **Next Unreviewed File** (jumps directly to the next pending file) |
+| **`f`** | **Toggle Full File View** (entire file with inline changes, or changed hunks only) |
 | **`v`** | **Toggle Diff View** (switch between **Unified** and **Side-by-Side Split**) |
 | **`t`** | **Toggle Background** (transparent terminal background or solid black) |
 | **`j`** / **`k`** | Navigate down / up in active pane |
+| **`h`** / **`l`** | Scroll the diff horizontally (**`0`** resets to the left edge) |
 | **`g`** / **`G`** | Jump to top / bottom of current view |
 | **`Ctrl+d`** / **`Ctrl+u`** | Scroll half page down / up |
-| **`h`** / **`l`** / **`Tab`** | Switch focus between File Sidebar and Diff Viewer |
+| **`Ctrl+h`** / **`Ctrl+l`** / **`Tab`** | Switch focus between File Sidebar and Diff Viewer |
 | **`/`** | Enter **Search Mode** (filter changed files by path substring) |
 | **`r`** | Force refresh Git repository status |
 | **`?`** | Toggle keybindings help dialog |

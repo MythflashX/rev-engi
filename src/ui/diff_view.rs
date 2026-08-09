@@ -202,11 +202,17 @@ pub fn render_diff_view(f: &mut Frame, app: &App, area: Rect, highlighter: &Diff
     let is_focused = app.active_pane == Pane::Diff;
     let selected_file = app.selected_file();
 
-    let title = if let Some(file) = selected_file {
+    let mut title = if let Some(file) = selected_file {
         format!(" {} ", file.path)
     } else {
         " Diff ".to_string()
     };
+    if app.full_file {
+        title.push_str("· FULL ");
+    }
+    if app.diff_hscroll > 0 {
+        title.push_str(&format!("· →{} ", app.diff_hscroll));
+    }
     let block = theme::panel(title, is_focused);
 
     if app.diff_hunks.is_empty() {
@@ -293,7 +299,7 @@ fn render_unified_diff(f: &mut Frame, app: &App, area: Rect, block: Block, highl
 
     let paragraph = Paragraph::new(lines)
         .block(block)
-        .scroll((scroll as u16, 0));
+        .scroll((scroll as u16, app.diff_hscroll as u16));
 
     f.render_widget(paragraph, area);
     render_diff_scrollbar(f, area, total_lines, scroll);
@@ -382,8 +388,9 @@ fn render_split_diff(f: &mut Frame, app: &App, area: Rect, outer_block: Block, h
     let right_block = Block::default()
         .title(Span::styled(" Working Tree ", Style::default().fg(theme::GREEN).add_modifier(Modifier::BOLD)));
 
-    let left_p = Paragraph::new(left_lines).block(left_block).scroll((scroll as u16, 0));
-    let right_p = Paragraph::new(right_lines).block(right_block).scroll((scroll as u16, 0));
+    let hscroll = app.diff_hscroll as u16;
+    let left_p = Paragraph::new(left_lines).block(left_block).scroll((scroll as u16, hscroll));
+    let right_p = Paragraph::new(right_lines).block(right_block).scroll((scroll as u16, hscroll));
 
     f.render_widget(left_p, split_chunks[0]);
     f.render_widget(right_p, split_chunks[1]);

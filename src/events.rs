@@ -23,8 +23,23 @@ pub fn handle_key_event(app: &mut App, key: KeyEvent) {
             KeyCode::Char('k') | KeyCode::Up => {
                 app.move_up();
             }
-            KeyCode::Char('h') | KeyCode::Char('l') | KeyCode::Tab => {
+            KeyCode::Char('h') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 app.toggle_pane();
+            }
+            KeyCode::Char('l') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                app.toggle_pane();
+            }
+            KeyCode::Tab => {
+                app.toggle_pane();
+            }
+            KeyCode::Char('h') | KeyCode::Left => {
+                app.hscroll_left();
+            }
+            KeyCode::Char('l') | KeyCode::Right => {
+                app.hscroll_right();
+            }
+            KeyCode::Char('0') => {
+                app.hscroll_reset();
             }
             KeyCode::Char('g') => {
                 app.jump_top();
@@ -35,8 +50,11 @@ pub fn handle_key_event(app: &mut App, key: KeyEvent) {
             KeyCode::Char(' ') | KeyCode::Char('m') => {
                 app.toggle_mark_reviewed();
             }
-            KeyCode::Char('f') | KeyCode::Char('F') => {
+            KeyCode::Char('F') => {
                 app.toggle_flag_file();
+            }
+            KeyCode::Char('f') => {
+                app.toggle_full_file();
             }
             KeyCode::Char('n') => {
                 app.jump_next_unreviewed();
@@ -81,7 +99,7 @@ pub fn handle_key_event(app: &mut App, key: KeyEvent) {
                 app.update_list_state();
                 let _ = app.load_selected_file_diff();
             }
-            KeyCode::Char(c) => {
+            KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
                 app.search_query.push(c);
                 app.update_list_state();
                 let _ = app.load_selected_file_diff();

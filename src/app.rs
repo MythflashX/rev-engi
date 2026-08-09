@@ -58,6 +58,8 @@ pub struct App {
     pub review_statuses: HashMap<String, ReviewStatus>,
     pub diff_hunks: Vec<DiffHunk>,
     pub diff_scroll: usize,
+    pub diff_hscroll: usize,
+    pub full_file: bool,
     pub active_pane: Pane,
     pub vim_mode: VimMode,
     pub diff_mode: DiffViewMode,
@@ -85,6 +87,8 @@ impl App {
             review_statuses: HashMap::new(),
             diff_hunks: Vec::new(),
             diff_scroll: 0,
+            diff_hscroll: 0,
+            full_file: false,
             active_pane: Pane::Files,
             vim_mode: VimMode::Normal,
             diff_mode: DiffViewMode::Unified,
@@ -157,11 +161,12 @@ impl App {
         if self.git_files.is_empty() || self.selected_file_idx >= self.git_files.len() {
             self.diff_hunks.clear();
             self.diff_scroll = 0;
+            self.diff_hscroll = 0;
             return Ok(());
         }
 
         let file = &self.git_files[self.selected_file_idx];
-        match self.git_service.fetch_file_diff(&file.path) {
+        match self.git_service.fetch_file_diff(&file.path, self.full_file) {
             Ok(hunks) => {
                 self.diff_hunks = hunks;
             }
@@ -171,6 +176,7 @@ impl App {
             }
         }
         self.diff_scroll = 0;
+        self.diff_hscroll = 0;
         Ok(())
     }
 
@@ -264,6 +270,28 @@ impl App {
         } else {
             self.set_status("All files reviewed 🎉");
         }
+    }
+
+    pub fn toggle_full_file(&mut self) {
+        self.full_file = !self.full_file;
+        let _ = self.load_selected_file_diff();
+        self.set_status(if self.full_file {
+            "View: full file with inline changes"
+        } else {
+            "View: changed hunks only"
+        });
+    }
+
+    pub fn hscroll_right(&mut self) {
+        self.diff_hscroll = (self.diff_hscroll + 4).min(1000);
+    }
+
+    pub fn hscroll_left(&mut self) {
+        self.diff_hscroll = self.diff_hscroll.saturating_sub(4);
+    }
+
+    pub fn hscroll_reset(&mut self) {
+        self.diff_hscroll = 0;
     }
 
     pub fn toggle_background(&mut self) {
