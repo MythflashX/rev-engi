@@ -77,6 +77,12 @@ pub fn handle_key_event(app: &mut App, key: KeyEvent) {
             KeyCode::Char('n') => {
                 app.jump_next_unreviewed();
             }
+            KeyCode::Char('L') => {
+                app.toggle_history();
+            }
+            KeyCode::Enter => {
+                app.enter_commit();
+            }
             KeyCode::Char('v') => {
                 app.toggle_diff_mode();
             }
@@ -96,14 +102,16 @@ pub fn handle_key_event(app: &mut App, key: KeyEvent) {
                 let _ = app.load_selected_file_diff();
             }
             KeyCode::Char('r') => {
-                let _ = app.reload_git_status();
-                app.set_status("Status refreshed");
+                app.refresh();
+                app.set_status("Refreshed");
             }
             KeyCode::Esc => {
                 if !app.search_query.is_empty() {
                     app.search_query.clear();
                     app.update_list_state();
                     let _ = app.load_selected_file_diff();
+                } else {
+                    app.back_to_commits();
                 }
             }
             _ => {}

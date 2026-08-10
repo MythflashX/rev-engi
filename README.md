@@ -23,6 +23,12 @@
 
 ## 🌟 Key Features
 
+- 🕘 **Commit History Review Engine**:
+  - Press **`L`** to browse the entire commit log (lazily paged — fast even on huge repos).
+  - Select a commit to see its **whole patch grouped by file banners**; press `Enter` to drill into its changed files one by one, `Esc` to back out.
+  - Mark commits (or individual files within a commit) **reviewed / flagged**, with the progress bar tracking your pass through history.
+  - Strictly **read-only** — a review engine, not a git client. No push, pull, commit, or checkout.
+
 - 🎯 **Interactive Code Review Workflow**:
   - Track file review states: **`[✓] Reviewed`**, **`[!] Flagged`**, and **`[o] Remaining`**.
   - **Single-key actions**: Mark reviewed (`Space` / `m`), flag files needing attention (`f`), and jump to the next unreviewed file (`n`).
@@ -54,7 +60,9 @@
 
 | Shortcut | Description |
 | :--- | :--- |
-| **`Space`** / **`m`** | **Mark as Reviewed** (toggles state & advances to next file automatically) |
+| **`L`** | **Toggle History Mode** (browse and review the commit log) |
+| **`Enter`** / **`Esc`** | **Drill into a commit's files / back to the commit list** |
+| **`Space`** / **`m`** | **Mark as Reviewed** (file or commit; toggles & advances automatically) |
 | **`F`** | **Flag / Unflag File** (marks file for further attention) |
 | **`n`** | **Next Unreviewed File** (jumps directly to the next pending file) |
 | **`f`** | **Toggle Full File View** (entire file with inline changes, or changed hunks only) |

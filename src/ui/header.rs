@@ -65,7 +65,17 @@ pub fn render_header(f: &mut Frame, app: &App, area: Rect) {
         ),
     };
 
+    let view_badge = match app.view_mode {
+        crate::app::ViewMode::History => Span::styled(
+            "HISTORY",
+            Style::default().fg(theme::ACCENT).add_modifier(Modifier::BOLD),
+        ),
+        crate::app::ViewMode::WorkingTree => Span::styled("WORKTREE", Style::default().fg(theme::DIM)),
+    };
+
     let right = Line::from(vec![
+        view_badge,
+        Span::styled(" │ ", Style::default().fg(theme::DIMMER)),
         Span::styled(app.diff_mode.display_name(), Style::default().fg(theme::BLUE)),
         Span::styled(" │ ", Style::default().fg(theme::DIMMER)),
         mode_badge,

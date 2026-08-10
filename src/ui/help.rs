@@ -22,15 +22,20 @@ fn binding(key: &str, desc: &str) -> Line<'static> {
 }
 
 pub fn render_help_popup(f: &mut Frame, area: Rect, opaque_bg: bool) {
-    let popup_area = centered_fixed(58, 31, area);
+    let popup_area = centered_fixed(58, 36, area);
 
     f.render_widget(Clear, popup_area);
 
     let help_text = vec![
         section("Review"),
-        binding("space / m", "Mark file reviewed & advance"),
-        binding("F", "Flag file for attention"),
-        binding("n", "Jump to next unreviewed file"),
+        binding("space / m", "Mark item reviewed & advance"),
+        binding("F", "Flag item for attention"),
+        binding("n", "Jump to next unreviewed item"),
+        Line::from(""),
+        section("History"),
+        binding("L", "Toggle commit history / working tree"),
+        binding("enter", "Open commit's changed files"),
+        binding("esc", "Back to the commit list"),
         Line::from(""),
         section("Navigate"),
         binding("j / k", "Move down / up"),

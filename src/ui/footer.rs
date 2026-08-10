@@ -5,7 +5,7 @@ use ratatui::{
     widgets::Paragraph,
     Frame,
 };
-use crate::app::{App, VimMode};
+use crate::app::{App, HistoryLevel, ViewMode, VimMode};
 use crate::ui::theme;
 
 pub fn render_footer(f: &mut Frame, app: &App, area: Rect) {
@@ -52,19 +52,43 @@ pub fn render_footer(f: &mut Frame, app: &App, area: Rect) {
 
     match app.vim_mode {
         VimMode::Normal => {
-            let pairs: [(&str, &str); 11] = [
-                ("space", "mark"),
-                ("F", "flag"),
-                ("n", "next"),
-                ("[ ]", "hunk"),
-                ("-/+", "font"),
-                ("</>", "ctx"),
-                ("f", "full"),
-                ("v", "view"),
-                ("tab", "pane"),
-                ("?", "help"),
-                ("q", "quit"),
-            ];
+            let pairs: Vec<(&str, &str)> = match (app.view_mode, app.history_level) {
+                (ViewMode::WorkingTree, _) => vec![
+                    ("space", "mark"),
+                    ("F", "flag"),
+                    ("n", "next"),
+                    ("L", "history"),
+                    ("[ ]", "hunk"),
+                    ("</>", "ctx"),
+                    ("f", "full"),
+                    ("v", "view"),
+                    ("tab", "pane"),
+                    ("?", "help"),
+                    ("q", "quit"),
+                ],
+                (ViewMode::History, HistoryLevel::Commits) => vec![
+                    ("enter", "open"),
+                    ("space", "mark"),
+                    ("F", "flag"),
+                    ("n", "next"),
+                    ("L", "worktree"),
+                    ("[ ]", "hunk"),
+                    ("/", "filter"),
+                    ("?", "help"),
+                    ("q", "quit"),
+                ],
+                (ViewMode::History, HistoryLevel::Files) => vec![
+                    ("esc", "back"),
+                    ("space", "mark"),
+                    ("F", "flag"),
+                    ("n", "next"),
+                    ("L", "worktree"),
+                    ("[ ]", "hunk"),
+                    ("f", "full"),
+                    ("?", "help"),
+                    ("q", "quit"),
+                ],
+            };
             for (i, (key, label)) in pairs.iter().enumerate() {
                 if i > 0 {
                     hints.push(sep());

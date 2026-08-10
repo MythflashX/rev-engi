@@ -172,6 +172,13 @@ fn gutter(old: Option<u32>, new: Option<u32>) -> Span<'static> {
 }
 
 fn hunk_header_line(header: &str) -> Line<'static> {
+    // File banners inside multi-file commit patches get accent styling.
+    if let Some(path) = header.strip_prefix("● ") {
+        return Line::from(Span::styled(
+            format!("▶ {}", path),
+            Style::default().fg(theme::ACCENT).add_modifier(Modifier::BOLD),
+        ));
+    }
     Line::from(Span::styled(
         format!("╌╌ {} ╌╌", header),
         Style::default().fg(theme::BLUE).add_modifier(Modifier::ITALIC),
@@ -204,6 +211,8 @@ pub fn render_diff_view(f: &mut Frame, app: &App, area: Rect, highlighter: &Diff
 
     let mut title = if let Some(file) = selected_file {
         format!(" {} ", file.path)
+    } else if let Some(commit) = app.current_commit() {
+        format!(" {} {} ", commit.short_id, commit.summary)
     } else {
         " Diff ".to_string()
     };
@@ -218,6 +227,8 @@ pub fn render_diff_view(f: &mut Frame, app: &App, area: Rect, highlighter: &Diff
     if app.diff_hunks.is_empty() {
         let msg = if let Some(file) = selected_file {
             format!("No diff for {} (binary or empty)", file.path)
+        } else if let Some(commit) = app.current_commit() {
+            format!("No textual changes in {}", commit.short_id)
         } else {
             "Select a file to view its diff".to_string()
         };
