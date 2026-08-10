@@ -52,13 +52,15 @@ pub fn render_footer(f: &mut Frame, app: &App, area: Rect) {
 
     match app.vim_mode {
         VimMode::Normal => {
-            let pairs: [(&str, &str); 9] = [
+            let pairs: [(&str, &str); 11] = [
                 ("space", "mark"),
                 ("F", "flag"),
                 ("n", "next"),
+                ("[ ]", "hunk"),
+                ("-/+", "font"),
+                ("</>", "ctx"),
                 ("f", "full"),
                 ("v", "view"),
-                ("h/l", "hscroll"),
                 ("tab", "pane"),
                 ("?", "help"),
                 ("q", "quit"),

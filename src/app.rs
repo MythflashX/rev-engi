@@ -3,7 +3,12 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ratatui::widgets::ListState;
-use crate::git::{GitRepoService, GitFile, DiffHunk};
+use crate::git::{GitRepoService, GitFile, DiffHunk, LineType};
+
+/// Diff context radius per zoom level; zooming out past the last level
+/// switches to full-file view.
+const ZOOM_LEVELS: [u32; 8] = [0, 1, 3, 5, 10, 20, 40, 80];
+const DEFAULT_ZOOM_IDX: usize = 2; // 3 context lines
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pane {
@@ -60,6 +65,7 @@ pub struct App {
     pub diff_scroll: usize,
     pub diff_hscroll: usize,
     pub full_file: bool,
+    pub zoom_idx: usize,
     pub active_pane: Pane,
     pub vim_mode: VimMode,
     pub diff_mode: DiffViewMode,
@@ -89,6 +95,7 @@ impl App {
             diff_scroll: 0,
             diff_hscroll: 0,
             full_file: false,
+            zoom_idx: DEFAULT_ZOOM_IDX,
             active_pane: Pane::Files,
             vim_mode: VimMode::Normal,
             diff_mode: DiffViewMode::Unified,
@@ -99,7 +106,7 @@ impl App {
             last_refresh: Instant::now(),
             tick: 0,
             viewport_height: 20,
-            opaque_bg: false,
+            opaque_bg: true,
             show_help: false,
             should_quit: false,
         };
@@ -165,8 +172,9 @@ impl App {
             return Ok(());
         }
 
+        let context = if self.full_file { 1_000_000 } else { ZOOM_LEVELS[self.zoom_idx] };
         let file = &self.git_files[self.selected_file_idx];
-        match self.git_service.fetch_file_diff(&file.path, self.full_file) {
+        match self.git_service.fetch_file_diff(&file.path, context) {
             Ok(hunks) => {
                 self.diff_hunks = hunks;
             }
@@ -280,6 +288,121 @@ impl App {
         } else {
             "View: changed hunks only"
         });
+    }
+
+    /// Changes the terminal font size via kitty remote control.
+    /// The TUI itself cannot alter fonts; this shells out to `kitten @`.
+    pub fn font_zoom(&mut self, delta: i32) {
+        if std::env::var("KITTY_WINDOW_ID").is_err() {
+            self.set_status("Font zoom needs the kitty terminal (use your terminal's own zoom keys)");
+            return;
+        }
+        let step = if delta > 0 { "+1" } else { "-1" };
+        let args = ["@", "set-font-size", "--no-response", "--", step];
+        let status = std::process::Command::new("kitten")
+            .args(args)
+            .status()
+            .or_else(|_| std::process::Command::new("kitty").args(args).status());
+        match status {
+            Ok(s) if s.success() => {
+                self.set_status(format!(
+                    "Font size {} (if nothing changed: set 'allow_remote_control yes' in kitty.conf)",
+                    step
+                ));
+            }
+            _ => {
+                self.set_status("Font zoom failed — set 'allow_remote_control yes' in kitty.conf");
+            }
+        }
+    }
+
+    /// Zoom out: widen the diff context, ending at full-file view.
+    pub fn zoom_out(&mut self) {
+        if self.full_file {
+            self.set_status("Already at full file");
+            return;
+        }
+        if self.zoom_idx + 1 < ZOOM_LEVELS.len() {
+            self.zoom_idx += 1;
+            let _ = self.load_selected_file_diff();
+            self.set_status(format!("Context: {} lines", ZOOM_LEVELS[self.zoom_idx]));
+        } else {
+            self.full_file = true;
+            let _ = self.load_selected_file_diff();
+            self.set_status("View: full file with inline changes");
+        }
+    }
+
+    /// Zoom in: tighten the diff context around the changes.
+    pub fn zoom_in(&mut self) {
+        if self.full_file {
+            self.full_file = false;
+            self.zoom_idx = ZOOM_LEVELS.len() - 1;
+            let _ = self.load_selected_file_diff();
+            self.set_status(format!("Context: {} lines", ZOOM_LEVELS[self.zoom_idx]));
+        } else if self.zoom_idx > 0 {
+            self.zoom_idx -= 1;
+            let _ = self.load_selected_file_diff();
+            self.set_status(format!("Context: {} lines", ZOOM_LEVELS[self.zoom_idx]));
+        } else {
+            self.set_status("Changes only — fully zoomed in");
+        }
+    }
+
+    /// Start offsets of every change block (contiguous run of -/+ lines) in
+    /// rendered-line coordinates, mirroring the active diff layout.
+    fn change_block_targets(&self) -> Vec<usize> {
+        let mut targets = Vec::new();
+        let mut rendered = 0usize;
+        for hunk in &self.diff_hunks {
+            rendered += 1; // hunk header line
+            let mut i = 0;
+            while i < hunk.lines.len() {
+                match hunk.lines[i].line_type {
+                    LineType::Deletion | LineType::Addition => {
+                        targets.push(rendered);
+                        let (mut dels, mut adds) = (0usize, 0usize);
+                        while i < hunk.lines.len() {
+                            match hunk.lines[i].line_type {
+                                LineType::Deletion => dels += 1,
+                                LineType::Addition => adds += 1,
+                                _ => break,
+                            }
+                            i += 1;
+                        }
+                        rendered += match self.diff_mode {
+                            DiffViewMode::Unified => dels + adds,
+                            DiffViewMode::Split => dels.max(adds),
+                        };
+                    }
+                    _ => {
+                        rendered += 1;
+                        i += 1;
+                    }
+                }
+            }
+        }
+        targets
+    }
+
+    pub fn jump_next_hunk(&mut self) {
+        let targets = self.change_block_targets();
+        if let Some(pos) = targets.iter().position(|&t| t > self.diff_scroll) {
+            self.diff_scroll = targets[pos];
+            self.set_status(format!("Change {}/{}", pos + 1, targets.len()));
+        } else {
+            self.set_status("No further changes");
+        }
+    }
+
+    pub fn jump_prev_hunk(&mut self) {
+        let targets = self.change_block_targets();
+        if let Some(pos) = targets.iter().rposition(|&t| t < self.diff_scroll) {
+            self.diff_scroll = targets[pos];
+            self.set_status(format!("Change {}/{}", pos + 1, targets.len()));
+        } else {
+            self.set_status("At first change");
+        }
     }
 
     pub fn hscroll_right(&mut self) {

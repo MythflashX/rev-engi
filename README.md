@@ -58,8 +58,11 @@
 | **`F`** | **Flag / Unflag File** (marks file for further attention) |
 | **`n`** | **Next Unreviewed File** (jumps directly to the next pending file) |
 | **`f`** | **Toggle Full File View** (entire file with inline changes, or changed hunks only) |
+| **`-`** / **`+`** | **Font Size Down / Up** (kitty terminal; requires `allow_remote_control yes`) |
+| **`<`** / **`>`** | **Widen / Tighten Diff Context** (zooming out ends at full file) |
+| **`[`** / **`]`** | **Previous / Next Change Hunk** in the diff |
 | **`v`** | **Toggle Diff View** (switch between **Unified** and **Side-by-Side Split**) |
-| **`t`** | **Toggle Background** (transparent terminal background or solid black) |
+| **`t`** | **Toggle Background** (solid black by default, or transparent terminal background) |
 | **`j`** / **`k`** | Navigate down / up in active pane |
 | **`h`** / **`l`** | Scroll the diff horizontally (**`0`** resets to the left edge) |
 | **`g`** / **`G`** | Jump to top / bottom of current view |

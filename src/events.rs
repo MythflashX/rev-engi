@@ -41,6 +41,24 @@ pub fn handle_key_event(app: &mut App, key: KeyEvent) {
             KeyCode::Char('0') => {
                 app.hscroll_reset();
             }
+            KeyCode::Char('-') => {
+                app.font_zoom(-1);
+            }
+            KeyCode::Char('+') | KeyCode::Char('=') => {
+                app.font_zoom(1);
+            }
+            KeyCode::Char('<') => {
+                app.zoom_out();
+            }
+            KeyCode::Char('>') => {
+                app.zoom_in();
+            }
+            KeyCode::Char(']') => {
+                app.jump_next_hunk();
+            }
+            KeyCode::Char('[') => {
+                app.jump_prev_hunk();
+            }
             KeyCode::Char('g') => {
                 app.jump_top();
             }

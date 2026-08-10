@@ -22,7 +22,7 @@ fn binding(key: &str, desc: &str) -> Line<'static> {
 }
 
 pub fn render_help_popup(f: &mut Frame, area: Rect, opaque_bg: bool) {
-    let popup_area = centered_fixed(58, 28, area);
+    let popup_area = centered_fixed(58, 31, area);
 
     f.render_widget(Clear, popup_area);
 
@@ -35,12 +35,15 @@ pub fn render_help_popup(f: &mut Frame, area: Rect, opaque_bg: bool) {
         section("Navigate"),
         binding("j / k", "Move down / up"),
         binding("h / l", "Scroll diff left / right (0 resets)"),
+        binding("[ / ]", "Previous / next change hunk"),
         binding("g / G", "Jump to top / bottom"),
         binding("ctrl+d / u", "Half page down / up"),
         binding("ctrl+h/l tab", "Switch pane focus"),
         binding("mouse", "Wheel scrolls · click focuses"),
         Line::from(""),
         section("View"),
+        binding("- / +", "Terminal font size down / up (kitty)"),
+        binding("< / >", "Widen / tighten diff context"),
         binding("f", "Toggle full file / changed hunks only"),
         binding("v", "Toggle unified / split diff"),
         binding("t", "Toggle transparent / black background"),

@@ -165,13 +165,11 @@ impl GitRepoService {
         Ok(counts)
     }
 
-    pub fn fetch_file_diff(&self, path: &str, full_context: bool) -> Result<Vec<DiffHunk>> {
+    pub fn fetch_file_diff(&self, path: &str, context_lines: u32) -> Result<Vec<DiffHunk>> {
         let repo = Repository::open(&self.repo_path)?;
         let mut diff_opts = DiffOptions::new();
         diff_opts.pathspec(path);
-        // Full-context mode renders the entire file as one hunk with the
-        // changes highlighted inline; otherwise show the usual 3-line context.
-        diff_opts.context_lines(if full_context { 1_000_000 } else { 3 });
+        diff_opts.context_lines(context_lines);
         diff_opts.include_untracked(true);
         diff_opts.show_untracked_content(true);
         diff_opts.recurse_untracked_dirs(true);
@@ -275,13 +273,13 @@ mod tests {
         let files = service.fetch_changed_files()?;
         assert!(files.len() >= 2);
 
-        let mod_diff = service.fetch_file_diff("test.txt", false)?;
+        let mod_diff = service.fetch_file_diff("test.txt", 3)?;
         assert!(!mod_diff.is_empty(), "Modified file diff should not be empty");
 
-        let untracked_diff = service.fetch_file_diff("untracked.txt", false)?;
+        let untracked_diff = service.fetch_file_diff("untracked.txt", 3)?;
         assert!(!untracked_diff.is_empty(), "Untracked file diff should not be empty");
 
-        let full_diff = service.fetch_file_diff("test.txt", true)?;
+        let full_diff = service.fetch_file_diff("test.txt", 1_000_000)?;
         let full_lines: usize = full_diff.iter().map(|h| h.lines.len()).sum();
         assert!(full_lines >= 3, "Full-context diff should include unchanged lines");
 
