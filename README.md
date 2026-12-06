@@ -60,7 +60,7 @@
 
 | Shortcut | Description |
 | :--- | :--- |
-| **`L`** | **Toggle History Mode** (browse and review the commit log) |
+| **`g`** / **`L`** | **Toggle History Mode** (browse and review the commit log) |
 | **`Enter`** / **`Esc`** | **Drill into a commit's files / back to the commit list** |
 | **`Space`** / **`m`** | **Mark as Reviewed** (file or commit; toggles & advances automatically) |
 | **`F`** | **Flag / Unflag File** (marks file for further attention) |
@@ -72,10 +72,10 @@
 | **`v`** | **Toggle Diff View** (switch between **Unified** and **Side-by-Side Split**) |
 | **`t`** | **Toggle Background** (solid black by default, or transparent terminal background) |
 | **`j`** / **`k`** | Navigate down / up in active pane |
-| **`h`** / **`l`** | Scroll the diff horizontally (**`0`** resets to the left edge) |
-| **`g`** / **`G`** | Jump to top / bottom of current view |
+| **`h`** / **`l`** (or **`←`** / **`→`**) | Scroll the diff horizontally (**`0`** resets to the left edge) |
+| **`Home`** / **`G`** (or **`End`**) | Jump to top / bottom of current view |
 | **`Ctrl+d`** / **`Ctrl+u`** | Scroll half page down / up |
-| **`Ctrl+h`** / **`Ctrl+l`** / **`Tab`** | Switch focus between File Sidebar and Diff Viewer |
+| **`;`** / **`Tab`** | Switch focus between File Sidebar and Diff Viewer |
 | **`/`** | Enter **Search Mode** (filter changed files by path substring) |
 | **`r`** | Force refresh Git repository status |
 | **`?`** | Toggle keybindings help dialog |

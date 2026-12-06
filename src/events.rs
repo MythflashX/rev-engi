@@ -23,14 +23,11 @@ pub fn handle_key_event(app: &mut App, key: KeyEvent) {
             KeyCode::Char('k') | KeyCode::Up => {
                 app.move_up();
             }
-            KeyCode::Char('h') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            KeyCode::Char(';') | KeyCode::Tab => {
                 app.toggle_pane();
             }
-            KeyCode::Char('l') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                app.toggle_pane();
-            }
-            KeyCode::Tab => {
-                app.toggle_pane();
+            KeyCode::Char('g') => {
+                app.toggle_history();
             }
             KeyCode::Char('h') | KeyCode::Left => {
                 app.hscroll_left();
@@ -59,10 +56,10 @@ pub fn handle_key_event(app: &mut App, key: KeyEvent) {
             KeyCode::Char('[') => {
                 app.jump_prev_hunk();
             }
-            KeyCode::Char('g') => {
+            KeyCode::Home => {
                 app.jump_top();
             }
-            KeyCode::Char('G') => {
+            KeyCode::Char('G') | KeyCode::End => {
                 app.jump_bottom();
             }
             KeyCode::Char(' ') | KeyCode::Char('m') => {

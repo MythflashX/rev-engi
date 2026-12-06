@@ -240,7 +240,7 @@ impl GitRepoService {
                 _ => LineType::Context,
             };
 
-            let content = String::from_utf8_lossy(line.content()).to_string();
+            let content = sanitize_content(&String::from_utf8_lossy(line.content()));
 
             let diff_line = DiffLine {
                 line_type,
@@ -378,6 +378,22 @@ pub struct CommitInfo {
     pub age: String,
 }
 
+/// Makes raw diff text safe for terminal cells: strips CR/LF and any other
+/// control characters (which desync the terminal cursor and corrupt the whole
+/// frame — e.g. CRLF files), and expands tabs to spaces.
+fn sanitize_content(raw: &str) -> String {
+    let trimmed = raw.trim_end_matches(['\n', '\r']);
+    let mut out = String::with_capacity(trimmed.len());
+    for ch in trimmed.chars() {
+        match ch {
+            '\t' => out.push_str("    "),
+            c if c.is_control() => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// Compact relative age like "5m", "3h", "2d", "4mo", "1y".
 fn relative_age(commit_secs: i64) -> String {
     let now = std::time::SystemTime::now()
@@ -449,6 +465,19 @@ mod tests {
         assert_eq!(commit_files.len(), 1);
         assert_eq!(commit_files[0].path, "test.txt");
         assert_eq!(commit_files[0].additions, 2);
+
+        // CRLF + tab content must be sanitized (raw \r/\t corrupt the terminal)
+        fs::write(temp_dir.join("crlf.xml"), "<a>\r\n\t<b attr=\"x\"/>\r\n</a>\r\n")?;
+        let crlf_diff = service.fetch_file_diff("crlf.xml", 3)?;
+        for hunk in &crlf_diff {
+            for line in &hunk.lines {
+                assert!(
+                    !line.content.chars().any(|c| c.is_control()),
+                    "diff content must not contain control chars: {:?}",
+                    line.content
+                );
+            }
+        }
 
         let commit_patch = service.fetch_commit_diff(&log[0].id, None, 3)?;
         assert!(commit_patch.iter().any(|h| h.header.starts_with("● ")), "Full patch should carry file banners");
