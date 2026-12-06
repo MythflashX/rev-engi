@@ -52,7 +52,7 @@ pub fn render_footer(f: &mut Frame, app: &App, area: Rect) {
 
     match app.vim_mode {
         VimMode::Normal => {
-            let pairs: Vec<(&str, &str)> = match (app.view_mode, app.history_level) {
+            let mut pairs: Vec<(&str, &str)> = match (app.view_mode, app.history_level) {
                 (ViewMode::WorkingTree, _) => vec![
                     ("space", "mark"),
                     ("F", "flag"),
@@ -89,6 +89,15 @@ pub fn render_footer(f: &mut Frame, app: &App, area: Rect) {
                     ("q", "quit"),
                 ],
             };
+            // With the sidebar folded, trade the pane-switch hint for the way back.
+            if app.sidebar_collapsed {
+                let slot = pairs
+                    .iter()
+                    .position(|(key, _)| *key == "tab")
+                    .unwrap_or_else(|| pairs.iter().position(|(key, _)| *key == "?").unwrap_or(0));
+                pairs[slot] = ("^b", "files");
+            }
+
             for (i, (key, label)) in pairs.iter().enumerate() {
                 if i > 0 {
                     hints.push(sep());

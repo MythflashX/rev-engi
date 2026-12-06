@@ -37,17 +37,24 @@ pub fn render(f: &mut Frame, app: &App, highlighter: &DiffHighlighter) {
         ])
         .split(f.area());
 
-    let content_chunks = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Percentage(30), // Left File list (30%)
-            Constraint::Percentage(70), // Right Diff view (70%)
-        ])
-        .split(main_chunks[1]);
-
     render_header(f, app, main_chunks[0]);
-    render_file_list(f, app, content_chunks[0]);
-    render_diff_view(f, app, content_chunks[1], highlighter);
+
+    if app.sidebar_collapsed {
+        // Folded sidebar (ctrl+b): the diff takes the whole content row.
+        render_diff_view(f, app, main_chunks[1], highlighter);
+    } else {
+        let content_chunks = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([
+                Constraint::Percentage(30), // Left File list (30%)
+                Constraint::Percentage(70), // Right Diff view (70%)
+            ])
+            .split(main_chunks[1]);
+
+        render_file_list(f, app, content_chunks[0]);
+        render_diff_view(f, app, content_chunks[1], highlighter);
+    }
+
     render_footer(f, app, main_chunks[2]);
 
     if app.show_help {

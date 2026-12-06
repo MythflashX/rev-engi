@@ -71,6 +71,10 @@ pub struct App {
     pub full_file: bool,
     pub zoom_idx: usize,
     pub active_pane: Pane,
+    /// Sidebar folded away (ctrl+b) so the diff gets the full width.
+    pub sidebar_collapsed: bool,
+    /// Pane that had focus when the sidebar was folded, restored on unfold.
+    pane_before_collapse: Option<Pane>,
     pub vim_mode: VimMode,
     pub diff_mode: DiffViewMode,
     pub view_mode: ViewMode,
@@ -110,6 +114,8 @@ impl App {
             full_file: false,
             zoom_idx: DEFAULT_ZOOM_IDX,
             active_pane: Pane::Files,
+            sidebar_collapsed: false,
+            pane_before_collapse: None,
             vim_mode: VimMode::Normal,
             diff_mode: DiffViewMode::Unified,
             view_mode: ViewMode::WorkingTree,
@@ -892,16 +898,46 @@ impl App {
     }
 
     pub fn toggle_pane(&mut self) {
+        // With the sidebar folded there is only one pane to focus.
+        if self.sidebar_collapsed {
+            self.active_pane = Pane::Diff;
+            return;
+        }
         self.active_pane = match self.active_pane {
             Pane::Files => Pane::Diff,
             Pane::Diff => Pane::Files,
         };
     }
 
+    /// ctrl+b — fold the file sidebar away, or bring it back.
+    pub fn toggle_sidebar(&mut self) {
+        if self.sidebar_collapsed {
+            self.show_sidebar();
+        } else {
+            self.sidebar_collapsed = true;
+            self.pane_before_collapse = Some(self.active_pane);
+            self.active_pane = Pane::Diff;
+            self.set_status("Sidebar hidden · ctrl+b to show");
+        }
+    }
+
+    /// Unfolds the sidebar and restores the focus it had before, if it is folded.
+    pub fn show_sidebar(&mut self) {
+        if !self.sidebar_collapsed {
+            return;
+        }
+        self.sidebar_collapsed = false;
+        self.active_pane = self.pane_before_collapse.take().unwrap_or(Pane::Files);
+        self.set_status("Sidebar shown");
+    }
+
     // --- Mouse Support ---
 
     /// Maps a terminal column onto the pane underneath it (file sidebar is the left 30%).
     pub fn pane_at(&self, column: u16, terminal_width: u16) -> Pane {
+        if self.sidebar_collapsed {
+            return Pane::Diff;
+        }
         if column < terminal_width * 3 / 10 {
             Pane::Files
         } else {

@@ -76,6 +76,7 @@
 | **`Home`** / **`G`** (or **`End`**) | Jump to top / bottom of current view |
 | **`Ctrl+d`** / **`Ctrl+u`** | Scroll half page down / up |
 | **`;`** / **`Tab`** | Switch focus between File Sidebar and Diff Viewer |
+| **`Ctrl+b`** | **Collapse / Expand the File Sidebar** (folds it away so the diff gets the full width) |
 | **`/`** | Enter **Search Mode** (filter changed files by path substring) |
 | **`r`** | Force refresh Git repository status |
 | **`?`** | Toggle keybindings help dialog |

@@ -44,6 +44,7 @@ pub fn render_help_popup(f: &mut Frame, area: Rect, opaque_bg: bool) {
         binding("Home / G", "Jump to top / bottom"),
         binding("ctrl+d / u", "Half page down / up"),
         binding("; / tab", "Switch pane focus"),
+        binding("ctrl+b", "Fold the file sidebar away / back"),
         binding("mouse", "Wheel scrolls · click focuses"),
         Line::from(""),
         section("View"),

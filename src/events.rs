@@ -27,6 +27,7 @@ pub fn handle_key_event(app: &mut App, key: KeyEvent) {
                 app.toggle_pane();
             }
             KeyCode::Char('g') => {
+                app.show_sidebar();
                 app.toggle_history();
             }
             KeyCode::Char('h') | KeyCode::Left => {
@@ -75,9 +76,11 @@ pub fn handle_key_event(app: &mut App, key: KeyEvent) {
                 app.jump_next_unreviewed();
             }
             KeyCode::Char('L') => {
+                app.show_sidebar();
                 app.toggle_history();
             }
             KeyCode::Enter => {
+                app.show_sidebar();
                 app.enter_commit();
             }
             KeyCode::Char('v') => {
@@ -86,6 +89,9 @@ pub fn handle_key_event(app: &mut App, key: KeyEvent) {
             KeyCode::Char('t') => {
                 app.toggle_background();
             }
+            KeyCode::Char('b') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                app.toggle_sidebar();
+            }
             KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 app.half_page_down();
             }
@@ -93,6 +99,8 @@ pub fn handle_key_event(app: &mut App, key: KeyEvent) {
                 app.half_page_up();
             }
             KeyCode::Char('/') => {
+                // Filtering a sidebar you cannot see is useless: unfold it first.
+                app.show_sidebar();
                 app.vim_mode = VimMode::Search;
                 app.search_query.clear();
                 app.update_list_state();
